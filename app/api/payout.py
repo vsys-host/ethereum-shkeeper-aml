@@ -18,7 +18,7 @@ from ..config import config
 def calc_tx_fee(amount):
     if g.symbol == "ETH":
         coin_inst = Coin('ETH')
-        fee = coin_inst.get_transaction_price()
+        fee = coin_inst.get_transaction_price(amount)
         return {'accounts_num': 1,
                 'fee': float(fee)}
 

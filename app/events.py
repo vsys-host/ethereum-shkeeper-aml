@@ -140,25 +140,37 @@ def log_loop(last_checked_block, check_interval):
                 block = w3.eth.getBlock(x, True)       
                 for transaction in block.transactions:
                     if transaction['to'] in list_accounts or transaction['from'] in list_accounts:
+                        # tx.value is set even when the transfer reverts. After Glamsterdam
+                        # a 21,000-gas send to a fresh invoice address is included with
+                        # status 0 and moves no ETH. Credit only a successful receipt.
+                        tx_hash = transaction['hash'].hex()
+                        receipt = w3.eth.get_transaction_receipt(transaction['hash'])
+                        if receipt['status'] != 1:
+                            logger.warning(
+                                "Transaction %s reverted (status=%s); not crediting ETH",
+                                tx_hash,
+                                receipt['status'],
+                            )
+                            continue
                         handle_event(transaction)
-                        walletnotify_shkeeper.delay('ETH', transaction['hash'].hex())
+                        walletnotify_shkeeper.delay('ETH', tx_hash)
                         if ((transaction['to'] in list_accounts and 
                              transaction['from']  not in list_accounts) and 
                             transaction['to'] != coin_inst.get_fee_deposit_account()):
                             if 'EXTERNAL_DRAIN_CONFIG' not in config:
                                 drain_account.delay('ETH', transaction['to'])
                             else:
-                                add_transaction_to_db(transaction['hash'].hex(), 
+                                add_transaction_to_db(tx_hash, 
                                                       transaction['to'], 
                                                       w3.fromWei(transaction["value"], "ether"), 
                                                       'ETH')
                             if ((w3.eth.block_number - x) < 40) and (config['EXTERNAL_DRAIN_CONFIG']):
                                # check addresses and transactions no earlier than 5 minutes after the first transaction's confirmation to be sure the data is updated in AMLBot.
-                               external_drain_account.apply_async(args=['ETH', transaction['to'], transaction['hash'].hex()], countdown=320)
+                               external_drain_account.apply_async(args=['ETH', transaction['to'], tx_hash], countdown=320)
                         elif ((transaction['to'] in list_accounts and 
                              transaction['from'] == coin_inst.get_fee_deposit_account()) and
                              config['EXTERNAL_DRAIN_CONFIG']):
-                            add_transaction_to_db(transaction['hash'].hex(), 
+                            add_transaction_to_db(tx_hash, 
                                                   transaction['to'], 
                                                   w3.fromWei(transaction["value"], "ether"), 
                                                   'ETH', "from_fee")

@@ -81,6 +81,17 @@ def get_transaction(txid):
     if g.symbol == 'ETH':
         try:
             transaction = w3.eth.get_transaction(txid)
+            # tx.value is set even when the transfer reverts. After Glamsterdam a
+            # 21,000-gas send to a fresh invoice address is included with status 0
+            # and moves no ETH. Credit only a successful receipt.
+            receipt = w3.eth.get_transaction_receipt(txid)
+            if receipt['status'] != 1:
+                logger.warning(
+                    "Transaction %s reverted (status=%s); not crediting ETH",
+                    txid,
+                    receipt['status'],
+                )
+                return []
             if (transaction['to'] in list_accounts) and (transaction['from'] in list_accounts):
                 address = transaction["from"]
                 category = 'internal'
